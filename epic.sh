@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Create venv
 #python3.13 -m venv "$SCRIPT_DIR/laptop_vision_test"
-py -3.13 -m venv "$SCRIPT_DIR/laptop_vision_test"
+PYLAUNCHER_ALLOW_INSTALL=1 py -3.13 -m venv "$SCRIPT_DIR/laptop_vision_test"
 
 # Activate venv
 source "$SCRIPT_DIR/laptop_vision_test/bin/activate"
@@ -13,12 +13,12 @@ source "$SCRIPT_DIR/laptop_vision_test/bin/activate"
 # Install dependencies
 pip install ultralytics opencv-python
 
-# Download model files
-curl -L -o yoloe-26l-seg.pt https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-26l-seg.pt
-curl -L -o yolo26l.pt https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26l.pt
+# Download model files if required
+curl -L -z yoloe-26l-seg.pt -o yoloe-26l-seg.pt https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-26l-seg.pt
+curl -L -z yolo26l.pt       -o yolo26l.pt       https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26l.pt
 
-curl -L -o yoloe-26x-seg.pt https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-26x-seg.pt
-curl -L -o yolo26x.pt https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26x.pt
+curl -L -z yoloe-26x-seg.pt -o yoloe-26x-seg.pt https://github.com/ultralytics/assets/releases/download/v8.4.0/yoloe-26x-seg.pt
+curl -L -z yolo26x.pt       -o yolo26x.pt       https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26x.pt
 
 # Create directories
 mkdir -p training_data/finished_annotations/bottle_images
