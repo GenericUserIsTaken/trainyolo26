@@ -4,7 +4,8 @@
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Create venv
-python3.13 -m venv "$SCRIPT_DIR/laptop_vision_test"
+#python3.13 -m venv "$SCRIPT_DIR/laptop_vision_test"
+py -3.13 -m venv "$SCRIPT_DIR/laptop_vision_test"
 
 # Activate venv
 source "$SCRIPT_DIR/laptop_vision_test/bin/activate"
