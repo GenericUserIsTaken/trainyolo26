@@ -1,5 +1,5 @@
 #!/bin/bash
-
+#https://forums.developer.nvidia.com/t/pytorch-for-jetson/72048
 # Get directory of this script
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PYLAUNCHER_ALLOW_INSTALL=1 py -3.13 -m venv "$SCRIPT_DIR/laptop_vision_test"
 
 # Activate venv
-source "$SCRIPT_DIR/laptop_vision_test/bin/activate"
+source "$SCRIPT_DIR/laptop_vision_test/Scripts/activate"
 
 # Install dependencies
 pip install ultralytics opencv-python
