@@ -3,6 +3,6 @@ yolo26x.pt
 yoloe-26l-seg.pt
 yoloe-26x-seg.pt
 training_data/
-export/classes.txt
+export
 ffmpeg-8.0.1-essentials_build/
 ffmpeg.zip

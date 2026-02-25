@@ -4,8 +4,8 @@ from ultralytics import YOLO
 import cv2
 import os
 import torch
+import subprocess
 
-FFMPEG_PATH = "ffmpeg-8.0.1-essentials_build\\bin\\ffmpeg.exe"
 MID_MODEL = "yolo26l.pt" #somehow detects hammers as other objects pretty consistantly
 LARGE_MODEL = "yolo26x.pt" #can detect bottles, rarely detects rock hammer as scissors, never detects mallet
 #both regular object detection models will not isolate the hammers in a messy scene, so if
@@ -25,7 +25,9 @@ UNTRAINED_MODEL_CLASSES = ["mallet","rock_hammer","hammer", "bottle"]
 
 class ModelManager:
     WORKING_DIR = os.path.dirname(os.path.abspath(__file__))
-    
+    #FFMPEG_PATH = "ffmpeg-8.0.1-essentials_build\\bin\\ffmpeg.exe"
+    FFMPEG_PATH = os.path.join(WORKING_DIR, "ffmpeg-8.0.1-essentials_build", "bin", "ffmpeg.exe").replace("\\", "/")
+
     def __init__(self, model_name, work_dir=""):
         self.model_name = model_name
         self.is_inference_model = len("yoloe-26x-seg.pt") == len(self.model_name)
@@ -80,22 +82,40 @@ class ModelManager:
             return ""
 
     @staticmethod
-    def vid_folder_to_export(class_num, item_name):
-        vid_path = f"training_data\\vids\\{item_name}_vids"
+    def esc(s):
+        return s.replace('"', '\\"')
 
-        # for each vid in this folder
+
+    @staticmethod
+    def ffmpeg_path(path):
+        return path.replace("\\", "/")
+
+    @staticmethod
+    def vid_folder_to_export(class_num, item_name):
+        base = ModelManager.WORKING_DIR
+
+        vid_path       = os.path.join(base, "training_data", "vids", f"{item_name}_vids")
+        text_path      = os.path.join(base, "training_data", "text")
+        export_base    = os.path.join(base, "export")
+        finished_base  = os.path.join(base, "training_data", "finished_annotations")
+
+        print("WORKING_DIR:", base)
+        print("VID PATH:", vid_path, "EXISTS:", os.path.exists(vid_path))
+        print("TEXT PATH:", text_path, "EXISTS:", os.path.exists(text_path))
+        print("EXPORT BASE:", export_base, "EXISTS:", os.path.exists(export_base))
+        print("FINISHED BASE:", finished_base, "EXISTS:", os.path.exists(finished_base))
+        print("FFMPEG PATH:", ModelManager.FFMPEG_PATH, "EXISTS:", os.path.exists(ModelManager.FFMPEG_PATH))
+
         for vid_file in os.listdir(vid_path):
-            print(f"Working on {vid_file}")
+            print(f"\nWorking on {vid_file}")
             if not vid_file.lower().endswith((".mp4", ".mov", ".avi", ".mkv")):
+                print("Skipping non-video:", vid_file)
                 continue
 
             video_name = os.path.splitext(vid_file)[0]
 
-            # find the txt file with its name in training_data\text,
-            # otherwise if not found print something and skip video,
-            # its a string that looks like this:
-            # int_class_name float_x1 float_x2 float_x3 float_x4
-            txt_path = f"training_data\\text\\{video_name}.txt"
+            txt_path = os.path.join(text_path, f"{video_name}.txt")
+            print("TXT PATH:", txt_path, "EXISTS:", os.path.exists(txt_path))
             if not os.path.exists(txt_path):
                 print(f"[WARN] No annotation found for {vid_file}, skipping")
                 continue
@@ -103,78 +123,145 @@ class ModelManager:
             with open(txt_path, "r") as f:
                 annotation = f.read().strip().split()
 
-            # replace int_class_name with class_num
             annotation[0] = str(class_num)
 
-            # ffmpeg split vid into images,
-            # write images to both export\\images\\<video_name>
-            # and finished_annotation\\{item_name}_images\\<video_name>
-            export_img_dir = f"export\\images\\{video_name}"
-            finished_img_dir = f"finished_annotation\\{item_name}_images\\{video_name}"
+            export_img_dir   = os.path.join(export_base, "images", video_name)
+            finished_img_dir = os.path.join(finished_base, f"{item_name}_images", video_name)
 
             os.makedirs(export_img_dir, exist_ok=True)
             os.makedirs(finished_img_dir, exist_ok=True)
 
-            export_pattern = f"{export_img_dir}\\{video_name}_%06d.jpg"
-            finished_pattern = f"{finished_img_dir}\\{video_name}_%06d.jpg"
+            export_pattern   = ModelManager.ffmpeg_path(os.path.join(export_img_dir,   f"{video_name}_%06d.jpg"))
+            finished_pattern = ModelManager.ffmpeg_path(os.path.join(finished_img_dir, f"{video_name}_%06d.jpg"))
+            full_vid_path    = ModelManager.ffmpeg_path(os.path.join(vid_path, vid_file))
 
-            os.system(
-            f'"{FFMPEG_PATH}" -i "{vid_path}\\{vid_file}" '
-            f'-map 0 -f tee '
-            f'"[f=image2]{export_pattern}|'
-            f'[f=image2]{finished_pattern}"')
+            print("FULL VIDEO PATH:", full_vid_path, "EXISTS:", os.path.exists(full_vid_path))
+            print("EXPORT PATTERN:", export_pattern)
+            print("FINISHED PATTERN:", finished_pattern)
 
+            tee_arg = f"[f=image2]{export_pattern}|[f=image2]{finished_pattern}"
 
-            # write bounding box information for each image using video information,
-            # basically just replace int_class_name with class_num,
-            # and output a txt named the same as the image
-            # into both export\\labels\\<video_name>
-            # and finished_annotation\\{item_name}_images\\<video_name>
-            export_label_dir = f"export\\labels\\{video_name}"
+            print("FFMPEG ARGS:", [
+                ModelManager.FFMPEG_PATH,
+                "-i", full_vid_path,
+                "-map", "0",
+                "-f", "tee",
+                tee_arg
+            ])
+
+            subprocess.run([
+                ModelManager.FFMPEG_PATH,
+                "-i", full_vid_path,
+                "-map", "0",
+                "-c:v", "mjpeg",     # <--- REQUIRED FIX
+                "-f", "tee",
+                f"[f=image2]{export_pattern}|[f=image2]{finished_pattern}"
+            ])
+
+            export_label_dir   = os.path.join(export_base, "labels", video_name)
             finished_label_dir = finished_img_dir
 
             os.makedirs(export_label_dir, exist_ok=True)
 
-            # iterate only through this video's images
             for img in os.listdir(export_img_dir):
                 if img.endswith(".jpg"):
                     label_name = img.replace(".jpg", ".txt")
 
-                    # write to export/labels/<video_name>
-                    with open(f"{export_label_dir}\\{label_name}", "w") as f:
+                    with open(os.path.join(export_label_dir, label_name), "w") as f:
                         f.write(" ".join(annotation))
 
-                    # write to finished_annotation/{item_name}_images/<video_name>
-                    with open(f"{finished_label_dir}\\{label_name}", "w") as f:
+                    with open(os.path.join(finished_label_dir, label_name), "w") as f:
                         f.write(" ".join(annotation))
 
+    @staticmethod
+    def flatten_all():
+        base = ModelManager.WORKING_DIR
+
+        # 1. export/images
+        ModelManager.flatten_folder(os.path.join(base, "export", "images"))
+
+        # 2. export/labels
+        ModelManager.flatten_folder(os.path.join(base, "export", "labels"))
+
+        # 3. training_data/finished_annotations/*_images
+        finished = os.path.join(base, "training_data", "finished_annotations")
+        for entry in os.scandir(finished):
+            if entry.is_dir() and entry.name.endswith("_images"):
+                ModelManager.flatten_folder(entry.path)
+
+    @staticmethod
+    def flatten_folder(root):
+        import time
+
+        print(f"\n[FLATTEN] Starting flatten in: {root}")
+
+        # Walk only first-level subfolders
+        for entry in os.scandir(root):
+            if not entry.is_dir():
+                continue
+
+            sub = entry.path
+            print(f"[FLATTEN] Processing folder: {sub}")
+
+            # Move all files from this subfolder (recursively)
+            for dirpath, dirs, files in os.walk(sub):
+                for file in files:
+                    src = os.path.join(dirpath, file)
+                    dst = os.path.join(root, file)
+
+                    # Avoid overwriting
+                    if os.path.exists(dst):
+                        name, ext = os.path.splitext(file)
+                        i = 1
+                        while os.path.exists(os.path.join(root, f"{name}_{i}{ext}")):
+                            i += 1
+                        dst = os.path.join(root, f"{name}_{i}{ext}")
+
+                    # Retry if file is still locked (FFmpeg still writing)
+                    for attempt in range(5):
+                        try:
+                            shutil.move(src, dst)
+                            break
+                        except PermissionError:
+                            print(f"[FLATTEN] File busy, retrying: {src}")
+                            time.sleep(0.2)
+                    else:
+                        print(f"[FLATTEN] FAILED to move: {src}")
+
+            # Try to remove the folder (may contain hidden files)
+            for attempt in range(5):
+                try:
+                    os.rmdir(sub)
+                    print(f"[FLATTEN] Removed folder: {sub}")
+                    break
+                except OSError:
+                    # Remove hidden leftovers
+                    for leftover in os.scandir(sub):
+                        try:
+                            os.remove(leftover.path)
+                            print(f"[FLATTEN] Removed leftover: {leftover.path}")
+                        except:
+                            pass
+                    time.sleep(0.2)
+            else:
+                print(f"[FLATTEN] FAILED to remove folder: {sub}")
 
 
     @staticmethod
     def gen_train_file_from_vids(model_classes=IDEAL_MODEL_CLASSES):
-        #classes.txt
-        #["mallet","rock_hammer","bottle"], class numbers are indexes
-        #ouptut classes.txt that just has these on a newline in order
-        with open("export/classes.txt", "w") as f: 
-            for i in model_classes: 
+        base        = ModelManager.WORKING_DIR
+        export_base = os.path.join(base, "export")
+
+        # classes.txt in D:\export\
+        classes_path = os.path.join(export_base, "classes.txt")
+        with open(classes_path, "w") as f:
+            for i in model_classes:
                 f.write(i + "\n")
 
         for index, item in enumerate(model_classes):
-            ModelManager.vid_folder_to_export(index,item)
-        #output of vid_folder_to_export isn't flat so we should flatten
-        print("awaitng before flatten")
-        input()
-        export_img_dir = f"export\\images"
+            ModelManager.vid_folder_to_export(index, item)
 
-        for name in os.listdir(export_img_dir):
-            sub = os.path.join(export_img_dir, name)
-            if os.path.isdir(sub):
-                for file in os.listdir(sub):
-                    shutil.move(os.path.join(sub, file), export_img_dir)
-                os.rmdir(sub)
-
-        #afterwards zip up export folder into zip 
-        #and import into the google collab where we use google gpus to train yolo model
+        ModelManager.flatten_export_images()
 
     def train_model(self):
         pass
@@ -232,7 +319,8 @@ class ModelManager:
    
 
 if __name__ == "__main__":
-    ModelManager.gen_train_file_from_vids()
+    #ModelManager.gen_train_file_from_vids()
+    ModelManager.flatten_all()
     #mm = ModelManager(MODEL_FILE_NAME)
     #mm.do_model_detection()
     
